@@ -5,11 +5,13 @@ Aplikasi absensi sekolah berbasis GPS dengan akun siswa, orang tua, guru, wali k
 ## Status data saat ini
 
 - Database aktif: `data/absensi.db`
-- Database berisi akun administrator dan dua akun uji (1 siswa + 1 orang tua). Data siswa/staf asli dapat ditambahkan lewat menu admin.
+- Hanya ada **satu akun siswa** yang bisa login, yaitu akun uji `Siswa Test` (NIS `269001`, kelas `XII-4`). Tidak ada siswa contoh lain untuk memenuhi daftar; daftar siswa akan bertambah hanya lewat menu admin atau impor.
+- Akun pendamping akun uji: 1 orang tua, 1 wali kelas XII-4, dan 1 guru BK. Data siswa/staf asli dapat ditambahkan lewat menu admin.
 - Data demo tidak dimuat ulang (`SEED_DEMO=false`).
 - Nonaktifkan atau hapus akun uji sebelum dipakai produksi.
 - Login administrator: `admin@test.local` / `Admin#12345`
   Ganti password ini sebelum server dibuka ke publik.
+- Login akun uji: siswa `siswa.test@student.trinitas.sch.id` / `Siswa#12345`, orang tua `ortu.test@email.com` / `Ortu#12345`, wali kelas `wali.xii4@trinitas.sch.id` / `Staf#12345`, guru BK `bk@trinitas.sch.id` / `Staf#12345`.
 
 ## Menjalankan di komputer lokal
 
@@ -59,6 +61,24 @@ Administrator dan wali kelas dapat mengoreksi siswa yang sebenarnya sudah datang
 
 Koreksi disimpan dengan metode **manual/staf**, bukan GPS, dan tercatat di audit log. Sistem menolak kombinasi yang tidak konsisten (misalnya status Hadir dengan jam setelah jam masuk). Guru dan guru BK hanya dapat mencatat Izin, Sakit, atau Alpa; koreksi Hadir/Terlambat khusus admin dan wali kelas.
 
+## GPS dan validasi lokasi
+
+- Absensi siswa hanya tersimpan bila koordinat perangkat berada di dalam radius sekolah (default **150 m**) dan akurasi GPS tidak lebih buruk dari `MAX_ACCURACY_M` (default **120 m**).
+- Akurasi **0 m** dianggap tidak wajar karena biasanya berasal dari lokasi simulasi/DevTools, sehingga ditolak dengan HTTP 422 dan tidak membuat catatan absensi.
+- Halaman Absen menampilkan koordinat perangkat, jarak, dan akurasi GPS agar siswa dapat memeriksa apakah lokasinya benar. Jika koordinat menunjuk ke sekolah padahal siswa sedang di rumah, biasanya browser masih memakai lokasi simulasi atau perkiraan Wi-Fi yang meleset.
+- Pemeriksaan radius dan akurasi dilakukan **di server**, jadi hasil absensi tidak dapat dipalsukan hanya dengan mengubah JavaScript di browser. Lokasi browser sendiri tetap dapat dimanipulasi lewat DevTools; karena itu laporkan kejanggalan ke wali kelas/BK untuk diverifikasi.
+
+## Izin/Sakit di luar area sekolah
+
+Jika siswa terdeteksi di luar radius sekolah, halaman Absen menampilkan pilihan **Ajukan Izin** dan **Ajukan Sakit** (bukan hanya menolak absensi).
+
+1. Siswa memilih status, menulis keterangan, lalu mengirim pengajuan. Pengajuan tersimpan sebagai **menunggu konfirmasi** dan tidak langsung membuat catatan absensi.
+2. Wali kelas, guru BK, dan admin menerima notifikasi. Menu **Konfirmasi Izin** menampilkan antrean pengajuan beserta tombol WhatsApp ke siswa dan orang tua agar kehadiran dapat dikonfirmasi langsung.
+3. Wali kelas/BK/admin menyetujui atau menolak pengajuan. Persetujuan membuat catatan absensi Izin/Sakit; penolakan tidak membuat catatan dan siswa dapat mencoba absensi GPS atau mengajukan ulang.
+4. Siswa dan orang tua mendapat notifikasi keputusan, termasuk alasan bila pengajuan ditolak.
+
+Demo statis tidak mengirim WhatsApp otomatis; tombol WhatsApp hanya membuka tautan `wa.me` berisi pesan siap kirim. Pengiriman pesan tetap dilakukan oleh staf melalui WhatsApp.
+
 ## Peran dan akses
 
 | Peran | Akses utama |
@@ -67,6 +87,8 @@ Koreksi disimpan dengan metode **manual/staf**, bukan GPS, dan tercatat di audit
 | `ortu` | Riwayat dan notifikasi anak |
 | `guru`, `wali`, `bk` | Rekap, pembinaan, ekspor CSV |
 | `admin` | Semua data, pengguna, pengaturan sekolah, audit |
+
+Wali kelas, guru BK, dan admin juga dapat mengelola antrean **Konfirmasi Izin** untuk memverifikasi pengajuan Izin/Sakit siswa lewat WhatsApp.
 
 Pendaftaran akun staf membutuhkan `STAFF_CODE` yang ada di `.env`.
 
@@ -97,7 +119,7 @@ Contoh konfigurasi tersedia di folder [`deploy/`](deploy/).
 ```bash
 npm start       # jalankan server
 npm run dev     # jalankan dengan watch mode
-npm test        # 20 tes integrasi API
+npm test        # 22 tes integrasi API
 npm run seed    # muat data demo (perlu SEED_DEMO=true dan database kosong)
 ```
 
